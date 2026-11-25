@@ -22,6 +22,29 @@ export function xsltSummary(run) {
   return text;
 }
 
+/**
+ * Re-validate one file after a micro-XSLT ran on it, so issues it fixed are marked
+ * fixed. Incremental (rerun): only this file, statuses compared, history kept.
+ * Returns {error} or {result} (the validation response), for <FileRecheckResult>.
+ */
+export async function recheckFile(runValidation, { moduleKey, snapshotId, workspacePath, filePath }) {
+  const { results, errors } = await runValidation({
+    snapshotId,
+    workspacePath,
+    mode: "rerun",
+    only: [moduleKey],
+    filePath,
+  });
+  return errors[moduleKey] ? { error: errors[moduleKey] } : { result: results[moduleKey] };
+}
+
+/** Notice tone for an XSLT run, downgraded when the re-check after it went wrong. */
+export function noticeTone(run, check) {
+  const tone = XSLT_TONE[run.status] || "info";
+  const failed = check && (check.error || check.result?.file_summary?.status === "failed");
+  return failed && tone === "success" ? "warning" : tone;
+}
+
 // "{file_id}:{element}" pairs whose micro-XSLT already ran, per snapshot (kept across reloads).
 // Running a micro-XSLT again on its own output cannot fix what it left, so it is not offered again.
 export const appliedKey = (fileId, element) => `${fileId}:${element}`;

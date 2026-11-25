@@ -14,7 +14,8 @@ import {
   Spinner,
   fmt,
 } from "../components/ui";
-import { XSLT_TONE, appliedKey, loadApplied, saveApplied, xsltSummary } from "../xsltRuns";
+import { appliedKey, loadApplied, noticeTone, recheckFile, saveApplied, xsltSummary } from "../xsltRuns";
+import FileRecheckResult from "../components/FileRecheckResult";
 
 const PAGE_SIZE = 20;
 
@@ -315,6 +316,7 @@ export default function IssueGroupsPage({ moduleKey }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
+  const noticeRef = useRef(null);
   const [fixingKey, setFixingKey] = useState(null);
   const [applied, setApplied] = useState(() => loadApplied(snapshotId));
   const [reloadToken, setReloadToken] = useState(0);
@@ -322,6 +324,10 @@ export default function IssueGroupsPage({ moduleKey }) {
 
   useEffect(() => setApplied(loadApplied(snapshotId)), [snapshotId]);
   useEffect(() => setFilterCounts(null), [snapshotId]);
+  // Fix buttons sit far below the notice: bring the result into view.
+  useEffect(() => {
+    if (notice) noticeRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [notice]);
   useEffect(() => {
     if (data?.[countsField] && !element) setFilterCounts({ total: data.total_issues, counts: data[countsField] });
   }, [data, element, countsField]);
@@ -387,11 +393,11 @@ export default function IssueGroupsPage({ moduleKey }) {
     setNotice(check.error ? { tone: "error", text: check.error } : { tone: "success", text: check.message });
   }
 
-  // XSLT fixes rewrite files in place. After the master XSLT a re-check marks the
-  // issues it fixed; after a micro-XSLT Schematron is not run again ("Re-check
-  // pending" does that when wanted). A micro-XSLT that ran is not offered again
+  // XSLT fixes rewrite files in place. After the master XSLT a re-check of every file
+  // with pending issues marks the issues it fixed; after every micro-XSLT that ran,
+  // only its file is re-checked. A micro-XSLT that ran is not offered again
   // for that file and element: running it on its own output cannot fix what it left.
-  async function fix(action, key) {
+  async function fix(action, key, filePath) {
     const isMaster = key === "__all";
     setNotice(null);
     setFixingKey(key);
@@ -399,17 +405,21 @@ export default function IssueGroupsPage({ moduleKey }) {
       const run = await action();
       if (!isMaster && run.status !== "failed") markApplied(key);
       let detail;
+      let check;
       if (isMaster) {
-        const check = await runRecheck();
-        detail = check.error ? `Re-check failed: ${check.error}` : check.message;
+        const recheck = await runRecheck();
+        detail = recheck.error ? `Re-check failed: ${recheck.error}` : recheck.message;
       } else {
+        if (run.status !== "failed") {
+          check = await recheckFile(runValidation, { moduleKey, snapshotId, workspacePath, filePath });
+        }
         reload();
-        if (run.files_changed) detail = "Issues stay pending until you click “Re-check pending”.";
       }
       setNotice({
-        tone: XSLT_TONE[run.status] || "info",
+        tone: noticeTone(run, check),
         text: xsltSummary(run),
         detail,
+        check,
       });
     } catch (err) {
       setNotice({ tone: "error", text: err.message });
@@ -421,7 +431,8 @@ export default function IssueGroupsPage({ moduleKey }) {
   const fixElement = (file, group) =>
     fix(
       () => module.fixElement({ snapshotId, filePath: file.file_path, element: group.element }),
-      appliedKey(file.file_id, group.element)
+      appliedKey(file.file_id, group.element),
+      file.file_path
     );
   const fixAll = () => fix(() => module.fixAll({ snapshotId }), "__all");
   const filterLabel = module.filter?.options.find(([key]) => key === element)?.[1];
@@ -528,10 +539,13 @@ export default function IssueGroupsPage({ moduleKey }) {
       )}
 
       {notice && (
-        <Alert tone={notice.tone}>
-          <p>{notice.text}</p>
-          {notice.detail && <p className="mt-1">{notice.detail}</p>}
-        </Alert>
+        <div ref={noticeRef} className="scroll-mt-4">
+          <Alert tone={notice.tone}>
+            <p>{notice.text}</p>
+            {notice.detail && <p className="mt-1">{notice.detail}</p>}
+            <FileRecheckResult check={notice.check} />
+          </Alert>
+        </div>
       )}
       {error && <Alert>{error}</Alert>}
 

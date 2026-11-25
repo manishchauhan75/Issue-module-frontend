@@ -92,6 +92,15 @@ function SchemaDetails({ result }) {
         {result.completed_at && <span>Completed {new Date(result.completed_at).toLocaleString()}</span>}
       </div>
       {result.message && <p className="text-sm text-slate-500">{result.message}</p>}
+      {result.file_summary && (
+        <p className="text-sm text-slate-600">
+          Last validation covered one file:{" "}
+          <span className="font-mono text-xs break-all">{result.file_summary.file_path}</span>{" "}
+          <StatusBadge status={result.file_summary.status} /> ·{" "}
+          {fmt(result.file_summary.total_findings)} open issue{result.file_summary.total_findings === 1 ? "" : "s"} in
+          it. Totals above are for the whole snapshot.
+        </p>
+      )}
       <RerunSummary summary={result.rerun_summary} />
       <FailedFiles files={result.failed_files} />
     </div>

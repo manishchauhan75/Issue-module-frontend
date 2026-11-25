@@ -26,13 +26,16 @@ export function SnapshotProvider({ children }) {
     }
   }, [state]);
 
-  /** Validate every enabled module; returns {results, errors} keyed by module. */
-  const runValidation = useCallback(async ({ snapshotId, workspacePath, mode = "normal", only }) => {
+  /**
+   * Validate every enabled module (or those in `only`); returns {results, errors} keyed by module.
+   * filePath limits the validation to one file (schema module only; pass only: ["schema"]).
+   */
+  const runValidation = useCallback(async ({ snapshotId, workspacePath, mode = "normal", only, filePath }) => {
     const targets = MODULES.filter((m) => m.enabled && (!only || only.includes(m.key)));
     setRunning(true);
     try {
       const settled = await Promise.allSettled(
-        targets.map((m) => m.validate({ snapshotId, workspacePath, mode }))
+        targets.map((m) => m.validate({ snapshotId, workspacePath, mode, filePath }))
       );
       const results = {};
       const errors = {};

@@ -2,7 +2,8 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useSnapshot } from "../context/SnapshotContext";
 import { moduleByKey } from "../modules";
-import { XSLT_TONE, appliedKey, loadApplied, saveApplied, xsltSummary } from "../xsltRuns";
+import { appliedKey, loadApplied, noticeTone, recheckFile, saveApplied, xsltSummary } from "../xsltRuns";
+import FileRecheckResult from "../components/FileRecheckResult";
 import { Alert, Button, Card, SEVERITY, SEVERITY_ORDER, SeverityBadge, Spinner, fmt } from "../components/ui";
 
 const markerKey = (m) => `${m.start_line}:${m.start_column}`;
@@ -197,7 +198,7 @@ function MicroXsltPanel({ groups, applied, fixing, onApply }) {
     <Card className="p-5">
       <h2 className="text-sm font-semibold">Fix with micro-XSLT</h2>
       <p className="mt-0.5 text-xs text-slate-500">
-        Applies the element's stylesheet to this file only. Issues stay pending until a re-check.
+        Applies the element's stylesheet to this file only, then re-checks the file so fixed issues are cleared.
       </p>
       <ul className="mt-3 divide-y divide-slate-100 rounded-lg border border-slate-200">
         {groups.map((g) => {
@@ -249,7 +250,7 @@ export default function FileErrorsPage({ moduleKey }) {
   const [searchParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const { snapshotId } = useSnapshot();
+  const { snapshotId, workspacePath, runValidation } = useSnapshot();
   const view = VIEWS[module.viewBy || "severity"];
 
   const [data, setData] = useState(null);
@@ -267,6 +268,11 @@ export default function FileErrorsPage({ moduleKey }) {
   const [applied, setApplied] = useState(() => loadApplied(snapshotId));
   const [fixing, setFixing] = useState(null);
   const [notice, setNotice] = useState(null);
+  const noticeRef = useRef(null);
+
+  useEffect(() => {
+    if (notice) noticeRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [notice]);
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -292,23 +298,25 @@ export default function FileErrorsPage({ moduleKey }) {
 
   useEffect(() => setApplied(loadApplied(snapshotId)), [snapshotId]);
 
-  // Same as on the groups page: the file is rewritten in place, Schematron is not re-run.
+  // Same as on the groups page: the file is rewritten in place, then only this file
+  // is re-checked so the issues the stylesheet fixed are marked fixed.
   async function applyMicro(element) {
     setNotice(null);
     setFixing(element);
     try {
-      const run = await module.fixElement({ snapshotId, filePath: data.file_path, element });
+      const filePath = data.file_path;
+      const run = await module.fixElement({ snapshotId, filePath, element });
       if (run.status !== "failed") {
         const next = new Set(loadApplied(snapshotId)).add(appliedKey(fileId, element));
         saveApplied(snapshotId, next);
         setApplied(next);
       }
-      setNotice({
-        tone: XSLT_TONE[run.status] || "info",
-        text: xsltSummary(run),
-        detail: run.files_changed ? "Issues stay pending until you click “Re-check pending” on the issues page." : null,
-      });
-      setReloadToken((t) => t + 1);   // show the transformed content
+      const check =
+        run.status !== "failed"
+          ? await recheckFile(runValidation, { moduleKey, snapshotId, workspacePath, filePath })
+          : null;
+      setNotice({ tone: noticeTone(run, check), text: xsltSummary(run), check });
+      setReloadToken((t) => t + 1);   // show the transformed content and remaining issues
     } catch (err) {
       setNotice({ tone: "error", text: err.message });
     } finally {
@@ -457,10 +465,12 @@ export default function FileErrorsPage({ moduleKey }) {
       )}
       {error && <Alert>{error}</Alert>}
       {notice && (
-        <Alert tone={notice.tone}>
-          <p>{notice.text}</p>
-          {notice.detail && <p className="mt-1">{notice.detail}</p>}
-        </Alert>
+        <div ref={noticeRef} className="scroll-mt-4">
+          <Alert tone={notice.tone}>
+            <p>{notice.text}</p>
+            <FileRecheckResult check={notice.check} />
+          </Alert>
+        </div>
       )}
 
       <IssueFilter options={view.options} counts={view.counts(data)} active={active} onToggle={toggle} />
