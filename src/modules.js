@@ -7,12 +7,19 @@ import {
   getSchemaFileErrors,
   applyMicroXslt,
   applyMasterXslt,
+  downloadSchemaLogReport,
 } from "./api/schemaIssues";
-import { validateBrokenLinks, getBrokenLinkGroups, getBrokenLinkFileErrors } from "./api/brokenLinks";
+import {
+  validateBrokenLinks,
+  getBrokenLinkGroups,
+  getBrokenLinkFileErrors,
+  downloadBrokenLinkLogReport,
+} from "./api/brokenLinks";
 import {
   validateMissingMetadata,
   getMissingMetadataGroups,
   getMissingMetadataFileErrors,
+  downloadMissingMetadataLogReport,
 } from "./api/missingMetadata";
 
 export const MODULES = [
@@ -26,6 +33,8 @@ export const MODULES = [
     getGroups: getSchemaIssueGroups,
     // Optional: modules with this get a per-file "View errors" page.
     getFileErrors: getSchemaFileErrors,
+    // Optional: modules with this get a "Download log" button (JSON report of the snapshot).
+    downloadLog: downloadSchemaLogReport,
     features: { microXslt: true, masterXslt: true },
     fixElement: applyMicroXslt,
     fixAll: applyMasterXslt,
@@ -39,6 +48,7 @@ export const MODULES = [
     validate: validateBrokenLinks,
     getGroups: getBrokenLinkGroups,
     getFileErrors: getBrokenLinkFileErrors,
+    downloadLog: downloadBrokenLinkLogReport,
     // The file view filters broken links by link type; keyrefs are warnings, the rest errors.
     viewBy: "link_type",
     // The groups page filters by link type from a list instead of a typed element name,
@@ -66,6 +76,7 @@ export const MODULES = [
     validate: validateMissingMetadata,
     getGroups: getMissingMetadataGroups,
     getFileErrors: getMissingMetadataFileErrors,
+    downloadLog: downloadMissingMetadataLogReport,
     // Empty tags are warnings, missing ones info; never errors.
     filter: {
       label: "Metadata",

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useSnapshot } from "../context/SnapshotContext";
 import { MODULES } from "../modules";
 import { Alert, Button, ButtonLink, Card, ComingSoon, SEVERITY, Spinner, StatusBadge, fmt } from "../components/ui";
+import DownloadLogButton from "../components/DownloadLogButton";
 
 function StatCard({ value, label, tone = "text-slate-900" }) {
   return (
@@ -107,7 +108,7 @@ function SchemaDetails({ result }) {
   );
 }
 
-function ModuleSection({ module, result, error }) {
+function ModuleSection({ module, result, error, snapshotId, running }) {
   const [open, setOpen] = useState(true);
   return (
     <Card className="p-6">
@@ -122,11 +123,14 @@ function ModuleSection({ module, result, error }) {
           <h2 className="text-xl font-semibold">{module.title}</h2>
           {!module.enabled && <ComingSoon />}
         </button>
-        {module.enabled ? (
-          <ButtonLink to={module.path}>{module.viewAllLabel} →</ButtonLink>
-        ) : (
-          <Button disabled>{module.viewAllLabel} →</Button>
-        )}
+        <div className="flex flex-wrap items-start gap-2">
+          {result && <DownloadLogButton module={module} snapshotId={snapshotId} disabled={running} />}
+          {module.enabled ? (
+            <ButtonLink to={module.path}>{module.viewAllLabel} →</ButtonLink>
+          ) : (
+            <Button disabled>{module.viewAllLabel} →</Button>
+          )}
+        </div>
       </div>
 
       {open && (
@@ -148,7 +152,7 @@ function ModuleSection({ module, result, error }) {
 }
 
 export default function DashboardPage() {
-  const { results, errors, running } = useSnapshot();
+  const { snapshotId, results, errors, running } = useSnapshot();
   const available = Object.values(results);
   const totalIssues = available.reduce((sum, r) => sum + (r.total_findings || 0), 0);
   const topics = results.schema?.total_files;
@@ -182,6 +186,8 @@ export default function DashboardPage() {
           module={m}
           result={results[m.key]}
           error={errors[m.key]}
+          snapshotId={snapshotId}
+          running={running}
         />
       ))}
     </div>

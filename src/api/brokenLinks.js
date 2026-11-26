@@ -1,4 +1,4 @@
-import { request } from "./client";
+import { download, request } from "./client";
 
 const BASE = "/api/v1/issues/broken-link";
 
@@ -23,6 +23,14 @@ export function getBrokenLinkFileErrors({ snapshotId, fileId, signal }) {
   return request(`${BASE}/view-broken-links`, {
     query: { snapshot_id: snapshotId, file_id: fileId },
     signal,
+  });
+}
+
+/** Download the snapshot's broken-link log report ({source folder}_broken_links.json). */
+export function downloadBrokenLinkLogReport({ snapshotId }) {
+  return download(`${BASE}/download-log-report`, {
+    query: { snapshot_id: snapshotId },
+    fallbackName: `${snapshotId}_broken_links.json`,
   });
 }
 

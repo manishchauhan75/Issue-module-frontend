@@ -16,6 +16,7 @@ import {
 } from "../components/ui";
 import { appliedKey, loadApplied, noticeTone, recheckFile, saveApplied, xsltSummary } from "../xsltRuns";
 import FileRecheckResult from "../components/FileRecheckResult";
+import DownloadLogButton from "../components/DownloadLogButton";
 
 const PAGE_SIZE = 20;
 
@@ -458,10 +459,11 @@ export default function IssueGroupsPage({ moduleKey }) {
               ))}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-start gap-2">
           <ButtonLink variant="secondary" to="/dashboard">
             ← Dashboard
           </ButtonLink>
+          <DownloadLogButton module={module} snapshotId={snapshotId} disabled={running || !!fixingKey} />
           <Button variant="secondary" onClick={recheck} disabled={running || !!fixingKey}>
             {running && !fixingKey && <Spinner />}
             Re-check pending

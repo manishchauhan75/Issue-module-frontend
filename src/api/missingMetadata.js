@@ -1,4 +1,4 @@
-import { request } from "./client";
+import { download, request } from "./client";
 
 const BASE = "/api/v1/issues/missing-metadata";
 
@@ -22,6 +22,14 @@ export function getMissingMetadataFileErrors({ snapshotId, fileId, signal }) {
   return request(`${BASE}/view-missing-metadata`, {
     query: { snapshot_id: snapshotId, file_id: fileId },
     signal,
+  });
+}
+
+/** Download the snapshot's missing-metadata log report ({source folder}_missing_metadata.json). */
+export function downloadMissingMetadataLogReport({ snapshotId }) {
+  return download(`${BASE}/download-log-report`, {
+    query: { snapshot_id: snapshotId },
+    fallbackName: `${snapshotId}_missing_metadata.json`,
   });
 }
 
