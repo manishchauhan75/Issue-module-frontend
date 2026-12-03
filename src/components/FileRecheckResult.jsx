@@ -1,25 +1,20 @@
 import { SEVERITY, StatusBadge, fmt } from "./ui";
 
 /**
- * Result of the single-file re-check that follows a micro-XSLT
- * (POST /schema/validation with rerun + file_path).
- * check: {error} or {result} from recheckFile().
+ * Result of the re-check the server runs after an XSLT fix (bulkfix/microfix):
+ * one file (file_summary present) when the fix changed one file, otherwise every
+ * file with pending issues.
+ * check: {error} or {result} from revalidationOf().
  */
 export default function FileRecheckResult({ check }) {
   if (!check) return null;
   if (check.error) {
-    return <p className="mt-2 font-medium">Re-check failed: {check.error}</p>;
+    return <p className="mt-2 font-medium">Re-check failed: {check.error} The fix itself was kept.</p>;
   }
 
   const { file_summary: file, rerun_summary: rerun, message } = check.result;
-  if (!file || !rerun) {
-    // The server ignored file_path: it predates single-file validation.
-    return (
-      <p className="mt-2">
-        {message} <span className="opacity-80">(The server re-checked every file with pending issues; update the backend to re-check only this file.)</span>
-      </p>
-    );
-  }
+  if (!rerun) return message ? <p className="mt-2">{message}</p> : null;
+  if (!file) return <SnapshotRecheck rerun={rerun} />;
 
   const items = [
     ["Issues fixed", rerun.issues_fixed, "text-emerald-700"],
@@ -54,6 +49,42 @@ export default function FileRecheckResult({ check }) {
           {rerun.failed_files.map((f, i) => (
             <li key={i}>
               Could not be validated{f.gate != null ? ` (gate ${f.gate})` : ""}: {f.reason}. Its issues were left unchanged.
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** Re-check of several files (a fix that changed more than one file). */
+function SnapshotRecheck({ rerun }) {
+  const items = [
+    ["Files re-checked", rerun.files_validated],
+    ["Issues fixed", rerun.issues_fixed, "text-emerald-700"],
+    ["New issues", rerun.issues_inserted],
+    ["Reopened", rerun.issues_reopened],
+    ["Still pending", rerun.issues_retained],
+  ];
+  return (
+    <div className="mt-3 rounded-md border border-slate-200 bg-white px-4 py-3 text-slate-700">
+      <h3 className="flex flex-wrap items-center gap-2 text-sm font-medium">
+        Re-check <StatusBadge status={rerun.status} />
+      </h3>
+      <dl className="mt-2 grid grid-cols-3 gap-x-4 gap-y-2 text-sm sm:grid-cols-5">
+        {items.map(([label, value, tone]) => (
+          <div key={label}>
+            <dt className="text-xs text-slate-500">{label}</dt>
+            <dd className={`font-semibold tabular-nums ${tone || "text-slate-900"}`}>{fmt(value)}</dd>
+          </div>
+        ))}
+      </dl>
+      {rerun.failed_files.length > 0 && (
+        <ul className="mt-2 space-y-1 text-xs text-amber-800">
+          {rerun.failed_files.map((f, i) => (
+            <li key={i}>
+              <span className="font-mono break-all">{f.file_path}</span> could not be validated
+              {f.gate != null ? ` (gate ${f.gate})` : ""}: {f.reason}. Its issues were left unchanged.
             </li>
           ))}
         </ul>

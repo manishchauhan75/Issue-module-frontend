@@ -14,7 +14,7 @@ import {
   Spinner,
   fmt,
 } from "../components/ui";
-import { appliedKey, loadApplied, noticeTone, recheckFile, saveApplied, xsltSummary } from "../xsltRuns";
+import { appliedKey, loadApplied, noticeTone, revalidationOf, saveApplied, xsltSummary } from "../xsltRuns";
 import FileRecheckResult from "../components/FileRecheckResult";
 import DownloadLogButton from "../components/DownloadLogButton";
 
@@ -290,7 +290,7 @@ function NotConnected({ module }) {
 
 export default function IssueGroupsPage({ moduleKey }) {
   const module = moduleByKey(moduleKey);
-  const { snapshotId, workspacePath, runValidation, running } = useSnapshot();
+  const { snapshotId, workspacePath, runValidation, setResult, running } = useSnapshot();
 
   // Filter and page live in the URL (?element=&offset=), so "back" returns to them.
   const [searchParams, setSearchParams] = useSearchParams();
@@ -394,32 +394,23 @@ export default function IssueGroupsPage({ moduleKey }) {
     setNotice(check.error ? { tone: "error", text: check.error } : { tone: "success", text: check.message });
   }
 
-  // XSLT fixes rewrite files in place. After the master XSLT a re-check of every file
-  // with pending issues marks the issues it fixed; after every micro-XSLT that ran,
-  // only its file is re-checked. A micro-XSLT that ran is not offered again
+  // XSLT fixes rewrite files in place, and the server re-checks the files a run changed
+  // in the same request (only that file when there is one), so issues it fixed are
+  // already marked fixed in the response. A micro-XSLT that ran is not offered again
   // for that file and element: running it on its own output cannot fix what it left.
-  async function fix(action, key, filePath) {
+  async function fix(action, key) {
     const isMaster = key === "__all";
     setNotice(null);
     setFixingKey(key);
     try {
       const run = await action();
       if (!isMaster && run.status !== "failed") markApplied(key);
-      let detail;
-      let check;
-      if (isMaster) {
-        const recheck = await runRecheck();
-        detail = recheck.error ? `Re-check failed: ${recheck.error}` : recheck.message;
-      } else {
-        if (run.status !== "failed") {
-          check = await recheckFile(runValidation, { moduleKey, snapshotId, workspacePath, filePath });
-        }
-        reload();
-      }
+      const check = revalidationOf(run);
+      if (check?.result) setResult(moduleKey, snapshotId, check.result);   // dashboard totals
+      reload();
       setNotice({
         tone: noticeTone(run, check),
         text: xsltSummary(run),
-        detail,
         check,
       });
     } catch (err) {
@@ -432,8 +423,7 @@ export default function IssueGroupsPage({ moduleKey }) {
   const fixElement = (file, group) =>
     fix(
       () => module.fixElement({ snapshotId, filePath: file.file_path, element: group.element }),
-      appliedKey(file.file_id, group.element),
-      file.file_path
+      appliedKey(file.file_id, group.element)
     );
   const fixAll = () => fix(() => module.fixAll({ snapshotId }), "__all");
   const filterLabel = module.filter?.options.find(([key]) => key === element)?.[1];

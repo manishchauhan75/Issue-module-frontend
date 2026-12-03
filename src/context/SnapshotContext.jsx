@@ -63,10 +63,28 @@ export function SnapshotProvider({ children }) {
     }
   }, []);
 
+  /**
+   * Store a validation response obtained elsewhere (the re-check an XSLT fix runs on
+   * the server), so the dashboard shows the current totals without validating again.
+   */
+  const setResult = useCallback((moduleKey, snapshotId, result) => {
+    setState((prev) => {
+      if (prev.snapshotId !== snapshotId) return prev;
+      const errors = { ...prev.errors };
+      delete errors[moduleKey];
+      return {
+        ...prev,
+        results: { ...prev.results, [moduleKey]: result },
+        errors,
+        updatedAt: new Date().toISOString(),
+      };
+    });
+  }, []);
+
   const clear = useCallback(() => setState(EMPTY), []);
 
   return (
-    <SnapshotContext.Provider value={{ ...state, running, runValidation, clear }}>
+    <SnapshotContext.Provider value={{ ...state, running, runValidation, setResult, clear }}>
       {children}
     </SnapshotContext.Provider>
   );

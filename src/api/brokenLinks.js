@@ -1,4 +1,5 @@
 import { download, request } from "./client";
+import { DEFAULT_USER_ID } from "./schemaIssues";
 
 const BASE = "/api/v1/issues/broken-link";
 
@@ -31,6 +32,45 @@ export function downloadBrokenLinkLogReport({ snapshotId }) {
   return download(`${BASE}/download-log-report`, {
     query: { snapshot_id: snapshotId },
     fallbackName: `${snapshotId}_broken_links.json`,
+  });
+}
+
+/**
+ * Files a broken cross-reference was probably meant to point at (by file name), best first,
+ * each with why it is suggested and the href a fix would write. Changes nothing.
+ */
+export function findBrokenLinkTarget({ snapshotId, findingId, limit = 10, signal }) {
+  return request(`${BASE}/find-target`, {
+    query: { snapshot_id: snapshotId, finding_id: findingId, limit },
+    signal,
+  });
+}
+
+/**
+ * Preview fixing one broken cross-reference with a target file (changes nothing):
+ * the target's content and ids, the exact href /fix would write, and whether it resolves.
+ */
+export function previewBrokenLinkFix({ snapshotId, findingId, targetPath, fragment, signal }) {
+  return request(`${BASE}/preview-target`, {
+    query: { snapshot_id: snapshotId, finding_id: findingId, target_path: targetPath, fragment },
+    signal,
+  });
+}
+
+/**
+ * Write the previewed href into the original file; the server then re-checks that file and
+ * stores who fixed it (user_id) and when (updated_at) on the broken link.
+ */
+export function fixBrokenLink({ snapshotId, findingId, targetPath, fragment, userId = DEFAULT_USER_ID }) {
+  return request(`${BASE}/fix`, {
+    method: "POST",
+    body: {
+      snapshot_id: snapshotId,
+      user_id: userId,
+      finding_id: findingId,
+      target_path: targetPath,
+      fragment: fragment || null,
+    },
   });
 }
 

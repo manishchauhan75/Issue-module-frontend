@@ -3,7 +3,8 @@ import { download, request } from "./client";
 const BASE = "/api/v1/issues/schema";
 
 // TODO: replace with the logged-in user's id once auth is wired up.
-const DEFAULT_USER_ID = "manish@123";
+// Also sent by the broken-link fix (api/brokenLinks.js).
+export const DEFAULT_USER_ID = "manish@123";
 
 /**
  * mode: "normal" (reuse stored results), "force" (force_rerun) or "rerun"
@@ -50,7 +51,8 @@ export function downloadSchemaLogReport({ snapshotId }) {
 /**
  * Run one element's micro-XSLT ({element}.xsl) over one file, in place.
  * filePath is the file's absolute path from /schema/groups.
- * Issue statuses are only updated by a re-check afterwards (see recheckFile in xsltRuns.js).
+ * The server re-validates the changed file itself: the response carries `validation`
+ * (with file_summary and rerun_summary) or `revalidation_error`; see revalidationOf in xsltRuns.js.
  */
 export function applyMicroXslt({ snapshotId, filePath, element, userId = DEFAULT_USER_ID }) {
   return request(`${BASE}/microfix`, {
@@ -63,7 +65,10 @@ export function applyMicroXslt({ snapshotId, filePath, element, userId = DEFAULT
   });
 }
 
-/** Run the master XSLT over every file with pending schema issues, in place. */
+/**
+ * Run the master XSLT over every file with pending schema issues, in place.
+ * The server re-validates the changed files itself (same response fields as applyMicroXslt).
+ */
 export function applyMasterXslt({ snapshotId, userId = DEFAULT_USER_ID }) {
   // The server uses the workspace the snapshot was validated against.
   return request(`${BASE}/bulkfix`, {

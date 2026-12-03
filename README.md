@@ -4,7 +4,7 @@ React + Tailwind CSS (Vite) UI for the Issues module of `DocManager-Dashboard-Me
 
 ```
 npm install
-npm run dev        # http://localhost:5173, proxies /api -> http://127.0.0.1:8092
+npm run dev        # http://localhost:5173, proxies /api -> http://127.0.0.1:8091
 ```
 
 Set `VITE_API_TARGET` in `.env` to point the proxy at another backend.

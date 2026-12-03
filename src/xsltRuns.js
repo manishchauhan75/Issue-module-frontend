@@ -23,25 +23,21 @@ export function xsltSummary(run) {
 }
 
 /**
- * Re-validate one file after a micro-XSLT ran on it, so issues it fixed are marked
- * fixed. Incremental (rerun): only this file, statuses compared, history kept.
- * Returns {error} or {result} (the validation response), for <FileRecheckResult>.
+ * The re-check the server ran after an XSLT run (bulkfix/microfix re-validate the
+ * files they changed themselves; no separate /schema/validation call is made).
+ * Returns {error}, {result} (the validation response, for <FileRecheckResult>),
+ * or null when the run changed no file and so nothing was re-checked.
  */
-export async function recheckFile(runValidation, { moduleKey, snapshotId, workspacePath, filePath }) {
-  const { results, errors } = await runValidation({
-    snapshotId,
-    workspacePath,
-    mode: "rerun",
-    only: [moduleKey],
-    filePath,
-  });
-  return errors[moduleKey] ? { error: errors[moduleKey] } : { result: results[moduleKey] };
+export function revalidationOf(run) {
+  if (run.revalidation_error) return { error: run.revalidation_error };
+  return run.validation ? { result: run.validation } : null;
 }
 
 /** Notice tone for an XSLT run, downgraded when the re-check after it went wrong. */
 export function noticeTone(run, check) {
   const tone = XSLT_TONE[run.status] || "info";
-  const failed = check && (check.error || check.result?.file_summary?.status === "failed");
+  const status = check?.result?.file_summary?.status || check?.result?.rerun_summary?.status;
+  const failed = check && (check.error || status === "failed" || status === "partial");
   return failed && tone === "success" ? "warning" : tone;
 }
 

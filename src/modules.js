@@ -14,6 +14,9 @@ import {
   getBrokenLinkGroups,
   getBrokenLinkFileErrors,
   downloadBrokenLinkLogReport,
+  findBrokenLinkTarget,
+  previewBrokenLinkFix,
+  fixBrokenLink,
 } from "./api/brokenLinks";
 import {
   validateMissingMetadata,
@@ -51,6 +54,14 @@ export const MODULES = [
     downloadLog: downloadBrokenLinkLogReport,
     // The file view filters broken links by link type; keyrefs are warnings, the rest errors.
     viewBy: "link_type",
+    // Optional: the file view gets a "Fix link" button on these link types, opening a dialog
+    // that suggests targets (find), shows the chosen one (preview) and rewrites the link (apply).
+    linkFix: {
+      linkTypes: ["cross_reference"],
+      find: findBrokenLinkTarget,
+      preview: previewBrokenLinkFix,
+      apply: fixBrokenLink,
+    },
     // The groups page filters by link type from a list instead of a typed element name,
     // with a count card per type from the groups response's countsField.
     filter: {

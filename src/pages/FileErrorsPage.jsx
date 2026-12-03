@@ -2,8 +2,9 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useSnapshot } from "../context/SnapshotContext";
 import { moduleByKey } from "../modules";
-import { appliedKey, loadApplied, noticeTone, recheckFile, saveApplied, xsltSummary } from "../xsltRuns";
+import { appliedKey, loadApplied, noticeTone, revalidationOf, saveApplied, xsltSummary } from "../xsltRuns";
 import FileRecheckResult from "../components/FileRecheckResult";
+import LinkFixDialog from "../components/LinkFixDialog";
 import { Alert, Button, Card, SEVERITY, SEVERITY_ORDER, SeverityBadge, Spinner, fmt } from "../components/ui";
 
 const markerKey = (m) => `${m.start_line}:${m.start_column}`;
@@ -127,7 +128,8 @@ function LinkDetail({ issue }) {
   );
 }
 
-function IssueDetails({ issues }) {
+/** onFix(issue), when given, adds a "Fix link" button to the issues canFix accepts. */
+function IssueDetails({ issues, canFix, onFix }) {
   return (
     <ul className="divide-y divide-slate-100">
       {issues.map((issue) => (
@@ -137,6 +139,11 @@ function IssueDetails({ issues }) {
             <p className="text-sm text-slate-800">{issue.description}</p>
             <LinkDetail issue={issue} />
           </div>
+          {onFix && canFix?.(issue) && (
+            <Button size="sm" className="shrink-0 self-start" onClick={() => onFix(issue)}>
+              Fix link
+            </Button>
+          )}
         </li>
       ))}
     </ul>
@@ -144,12 +151,12 @@ function IssueDetails({ issues }) {
 }
 
 /** Popover shown under the selected marker's last line. */
-function InlineAnnotation({ marker, onClose }) {
+function InlineAnnotation({ marker, onClose, canFix, onFix }) {
   const sev = marker.tone;
   return (
     <div className="sticky left-0 w-[min(48rem,calc(100vw-4rem))] py-1.5 pl-14 font-sans whitespace-normal">
       <div className={`relative rounded-md border border-l-4 border-slate-200 bg-white pr-9 pl-3 shadow-sm ${sev.border}`}>
-        <IssueDetails issues={marker.issues} />
+        <IssueDetails issues={marker.issues} canFix={canFix} onFix={onFix} />
         <button
           type="button"
           onClick={onClose}
@@ -250,7 +257,7 @@ export default function FileErrorsPage({ moduleKey }) {
   const [searchParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const { snapshotId, workspacePath, runValidation } = useSnapshot();
+  const { snapshotId, results, setResult } = useSnapshot();
   const view = VIEWS[module.viewBy || "severity"];
 
   const [data, setData] = useState(null);
@@ -298,23 +305,45 @@ export default function FileErrorsPage({ moduleKey }) {
 
   useEffect(() => setApplied(loadApplied(snapshotId)), [snapshotId]);
 
-  // Same as on the groups page: the file is rewritten in place, then only this file
-  // is re-checked so the issues the stylesheet fixed are marked fixed.
+  // Link fix (broken links): dialog with suggested targets and a preview, then the fix rewrites the file.
+  const linkFix = module.linkFix;
+  const [fixIssue, setFixIssue] = useState(null);
+  const canFixLink = useCallback((issue) => Boolean(linkFix?.linkTypes.includes(issue.link_type)), [linkFix]);
+  const closeFixDialog = useCallback(() => setFixIssue(null), []);
+
+  function onLinkFixed(res) {
+    setFixIssue(null);
+    setSelectedKey(null);
+    const added = res.recheck.issues_inserted;
+    setNotice({
+      tone: res.status === "fixed" ? "success" : "warning",
+      text: `${res.message}${added ? ` The re-check found ${added} new broken link${added === 1 ? "" : "s"} in this file.` : ""}${
+        res.warnings.length ? ` Note: ${res.warnings.join(" ")}` : ""
+      }`,
+    });
+    // Dashboard totals: the fix response carries the snapshot's new counts.
+    const prev = results?.[moduleKey];
+    if (prev) {
+      const { total_findings, total_errors, total_warnings, total_info, broken_links, report_path } = res;
+      setResult(moduleKey, snapshotId, { ...prev, total_findings, total_errors, total_warnings, total_info, broken_links, report_path });
+    }
+    setReloadToken((t) => t + 1);   // show the rewritten content and the remaining links
+  }
+
+  // Same as on the groups page: the file is rewritten in place and the server re-checks
+  // it in the same request, so the issues the stylesheet fixed are already marked fixed.
   async function applyMicro(element) {
     setNotice(null);
     setFixing(element);
     try {
-      const filePath = data.file_path;
-      const run = await module.fixElement({ snapshotId, filePath, element });
+      const run = await module.fixElement({ snapshotId, filePath: data.file_path, element });
       if (run.status !== "failed") {
         const next = new Set(loadApplied(snapshotId)).add(appliedKey(fileId, element));
         saveApplied(snapshotId, next);
         setApplied(next);
       }
-      const check =
-        run.status !== "failed"
-          ? await recheckFile(runValidation, { moduleKey, snapshotId, workspacePath, filePath })
-          : null;
+      const check = revalidationOf(run);
+      if (check?.result) setResult(moduleKey, snapshotId, check.result);   // dashboard totals
       setNotice({ tone: noticeTone(run, check), text: xsltSummary(run), check });
       setReloadToken((t) => t + 1);   // show the transformed content and remaining issues
     } catch (err) {
@@ -519,7 +548,14 @@ export default function FileErrorsPage({ moduleKey }) {
                         <LineContent text={text} segments={byLine.get(n)} selectedKey={selectedKey} onSelect={toggleSelect} />
                       </span>
                     </div>
-                    {n === selectedEndLine && <InlineAnnotation marker={selected} onClose={() => setSelectedKey(null)} />}
+                    {n === selectedEndLine && (
+                      <InlineAnnotation
+                        marker={selected}
+                        onClose={() => setSelectedKey(null)}
+                        canFix={canFixLink}
+                        onFix={linkFix ? setFixIssue : undefined}
+                      />
+                    )}
                   </Fragment>
                 );
               })}
@@ -562,6 +598,17 @@ export default function FileErrorsPage({ moduleKey }) {
           </ul>
         </Card>
       </div>
+
+      {fixIssue && (
+        <LinkFixDialog
+          snapshotId={snapshotId}
+          issue={fixIssue}
+          fileRelativePath={data.relative_path}
+          linkFix={linkFix}
+          onClose={closeFixDialog}
+          onFixed={onLinkFixed}
+        />
+      )}
 
       {unpositioned.length > 0 && (
         <Card className="p-5">
