@@ -8,6 +8,7 @@ import {
   applyMicroXslt,
   applyMasterXslt,
   downloadSchemaLogReport,
+  dismissSchemaIssues,
 } from "./api/schemaIssues";
 import {
   validateBrokenLinks,
@@ -17,12 +18,14 @@ import {
   findBrokenLinkTarget,
   previewBrokenLinkFix,
   fixBrokenLink,
+  dismissBrokenLinks,
 } from "./api/brokenLinks";
 import {
   validateMissingMetadata,
   getMissingMetadataGroups,
   getMissingMetadataFileErrors,
   downloadMissingMetadataLogReport,
+  dismissMissingMetadata,
 } from "./api/missingMetadata";
 
 export const MODULES = [
@@ -41,6 +44,9 @@ export const MODULES = [
     features: { microXslt: true, masterXslt: true },
     fixElement: applyMicroXslt,
     fixAll: applyMasterXslt,
+    // Optional: modules with this get a "Dismiss warnings & info" button on the groups page.
+    // note says what it dismisses in this module (shown in the confirmation).
+    dismiss: { apply: dismissSchemaIssues, note: "Every pending warning and info Schematron issue. Errors stay." },
   },
   {
     key: "brokenLinks",
@@ -61,6 +67,12 @@ export const MODULES = [
       find: findBrokenLinkTarget,
       preview: previewBrokenLinkFix,
       apply: fixBrokenLink,
+    },
+    dismiss: {
+      apply: dismissBrokenLinks,
+      note:
+        "Every pending warning: keyref/keydef and @format/@scope findings. " +
+        "Broken images, cross-references, external links and conrefs are errors and stay.",
     },
     // The groups page filters by link type from a list instead of a typed element name,
     // with a count card per type from the groups response's countsField.
@@ -88,6 +100,10 @@ export const MODULES = [
     getGroups: getMissingMetadataGroups,
     getFileErrors: getMissingMetadataFileErrors,
     downloadLog: downloadMissingMetadataLogReport,
+    dismiss: {
+      apply: dismissMissingMetadata,
+      note: "Every pending finding: empty tags are warnings and missing tags info, so all of them.",
+    },
     // Empty tags are warnings, missing ones info; never errors.
     filter: {
       label: "Metadata",

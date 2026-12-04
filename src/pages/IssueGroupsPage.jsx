@@ -17,6 +17,7 @@ import {
 import { appliedKey, loadApplied, noticeTone, revalidationOf, saveApplied, xsltSummary } from "../xsltRuns";
 import FileRecheckResult from "../components/FileRecheckResult";
 import DownloadLogButton from "../components/DownloadLogButton";
+import DismissButton from "../components/DismissButton";
 
 const PAGE_SIZE = 20;
 
@@ -426,6 +427,15 @@ export default function IssueGroupsPage({ moduleKey }) {
       appliedKey(file.file_id, group.element)
     );
   const fixAll = () => fix(() => module.fixAll({ snapshotId }), "__all");
+
+  // After a dismiss the list reloads without the dismissed issues (DismissButton has already
+  // put the snapshot's remaining totals in the dashboard's stored result).
+  function onDismissed(res) {
+    setFilterCounts(null);   // per-option counts changed
+    reload();
+    setNotice({ tone: res.dismissed ? "success" : "info", text: res.message });
+  }
+  const busy = running || !!fixingKey;
   const filterLabel = module.filter?.options.find(([key]) => key === element)?.[1];
   const fileHref = module.getFileErrors
     ? (file, line) => `${module.path}/files/${encodeURIComponent(file.file_id)}${line ? `?line=${line}` : ""}`
@@ -453,13 +463,20 @@ export default function IssueGroupsPage({ moduleKey }) {
           <ButtonLink variant="secondary" to="/dashboard">
             ← Dashboard
           </ButtonLink>
-          <DownloadLogButton module={module} snapshotId={snapshotId} disabled={running || !!fixingKey} />
-          <Button variant="secondary" onClick={recheck} disabled={running || !!fixingKey}>
+          <DownloadLogButton module={module} snapshotId={snapshotId} disabled={busy} />
+          <Button variant="secondary" onClick={recheck} disabled={busy}>
             {running && !fixingKey && <Spinner />}
             Re-check pending
           </Button>
+          <DismissButton
+            module={module}
+            snapshotId={snapshotId}
+            disabled={busy}
+            onStart={() => setNotice(null)}
+            onDismissed={onDismissed}
+          />
           {module.fixAll && (
-            <Button onClick={fixAll} disabled={!module.features.masterXslt || !!fixingKey || running}>
+            <Button onClick={fixAll} disabled={!module.features.masterXslt || busy}>
               {fixingKey === "__all" && <Spinner />}
               Apply master XSLT
               {!module.features.masterXslt && <span className="text-xs font-normal opacity-80">(soon)</span>}

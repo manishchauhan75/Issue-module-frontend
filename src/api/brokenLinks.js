@@ -60,6 +60,8 @@ export function previewBrokenLinkFix({ snapshotId, findingId, targetPath, fragme
 /**
  * Write the previewed href into the original file; the server then re-checks that file and
  * stores who fixed it (user_id) and when (updated_at) on the broken link.
+ * The response's changed_range (1-based, end column exclusive, like the view's markers) is where
+ * attribute="updated_link" now is in the file; the file view highlights it after reloading.
  */
 export function fixBrokenLink({ snapshotId, findingId, targetPath, fragment, userId = DEFAULT_USER_ID }) {
   return request(`${BASE}/fix`, {
@@ -71,6 +73,14 @@ export function fixBrokenLink({ snapshotId, findingId, targetPath, fragment, use
       target_path: targetPath,
       fragment: fragment || null,
     },
+  });
+}
+
+/** Dismiss every pending warning broken link (errors stay); same response as dismissSchemaIssues. */
+export function dismissBrokenLinks({ snapshotId, userId = DEFAULT_USER_ID }) {
+  return request(`${BASE}/dismiss`, {
+    method: "POST",
+    body: { snapshot_id: snapshotId, user_id: userId },
   });
 }
 

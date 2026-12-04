@@ -1,4 +1,5 @@
 import { download, request } from "./client";
+import { DEFAULT_USER_ID } from "./schemaIssues";
 
 const BASE = "/api/v1/issues/missing-metadata";
 
@@ -30,6 +31,14 @@ export function downloadMissingMetadataLogReport({ snapshotId }) {
   return download(`${BASE}/download-log-report`, {
     query: { snapshot_id: snapshotId },
     fallbackName: `${snapshotId}_missing_metadata.json`,
+  });
+}
+
+/** Dismiss every pending finding (all are warnings or info); same response as dismissSchemaIssues. */
+export function dismissMissingMetadata({ snapshotId, userId = DEFAULT_USER_ID }) {
+  return request(`${BASE}/dismiss`, {
+    method: "POST",
+    body: { snapshot_id: snapshotId, user_id: userId },
   });
 }
 

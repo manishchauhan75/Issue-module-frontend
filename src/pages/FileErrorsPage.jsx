@@ -9,6 +9,9 @@ import { Alert, Button, Card, SEVERITY, SEVERITY_ORDER, SeverityBadge, Spinner, 
 
 const markerKey = (m) => `${m.start_line}:${m.start_column}`;
 
+// Broken-link reasons about a missing/wrong @format or @scope (warnings; the link itself may work).
+const DECLARATION_REASONS = new Set(["missing_format", "format_mismatch", "missing_scope_external"]);
+
 const LINK_TYPES = [
   ["image", "Images"],
   ["external", "External"],
@@ -30,7 +33,8 @@ const VIEWS = {
     field: "link_type",
     noun: "broken link",
     counts: (data) => data.broken_links,
-    // keyrefs are warnings; every other link type is an error
+    // Chip colour only: keyrefs are warnings, other types mostly errors (their @format/@scope
+    // findings are warnings). Highlights use each issue's own severity.
     options: LINK_TYPES.map(([key, label]) => ({
       key,
       label,
@@ -81,7 +85,14 @@ function LineContent({ text, segments, selectedKey, onSelect }) {
     const s = Math.max(seg.start, pos);
     const e = Math.min(seg.end, chars.length);
     if (s > pos) out.push(chars.slice(pos, s).join(""));
-    if (e > s) {
+    if (e > s && seg.fix) {
+      // the value a link fix just wrote (not an issue: not clickable)
+      out.push(
+        <mark key={i} title="Fixed link" className="rounded-sm bg-emerald-200 text-inherit ring-1 ring-emerald-500 ring-inset">
+          {chars.slice(s, e).join("")}
+        </mark>
+      );
+    } else if (e > s) {
       const sev = seg.marker.tone;
       const active = seg.marker.key === selectedKey;
       out.push(
@@ -162,6 +173,37 @@ function InlineAnnotation({ marker, onClose, canFix, onFix }) {
           onClick={onClose}
           aria-label="Close"
           title="Close (Esc)"
+          className="absolute top-1.5 right-1.5 flex h-6 w-6 items-center justify-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+        >
+          ✕
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Note under the line a link fix just rewrote: old value → new value. */
+function FixAnnotation({ fix, onClose }) {
+  return (
+    <div className="sticky left-0 w-[min(48rem,calc(100vw-4rem))] py-1.5 pl-14 font-sans whitespace-normal">
+      <div className="relative rounded-md border border-l-4 border-slate-200 border-l-emerald-500 bg-white py-2 pr-9 pl-3 shadow-sm">
+        <p className="text-sm font-medium text-emerald-800">
+          {fix.status === "fixed" ? "Link fixed" : "Link updated, but still reported as broken"}
+          <span className="font-normal text-slate-500">
+            {" "}· by {fix.userId}
+            {fix.updatedAt && ` · ${new Date(fix.updatedAt).toLocaleString()}`}
+          </span>
+        </p>
+        <p className="mt-1 font-mono text-xs break-all text-red-800 line-through decoration-red-400">
+          {fix.attribute}="{fix.oldValue}"
+        </p>
+        <p className="font-mono text-xs break-all text-emerald-800">
+          {fix.attribute}="{fix.newValue}"
+        </p>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close"
           className="absolute top-1.5 right-1.5 flex h-6 w-6 items-center justify-center rounded text-slate-400 hover:bg-slate-100 hover:text-slate-700"
         >
           ✕
@@ -308,12 +350,33 @@ export default function FileErrorsPage({ moduleKey }) {
   // Link fix (broken links): dialog with suggested targets and a preview, then the fix rewrites the file.
   const linkFix = module.linkFix;
   const [fixIssue, setFixIssue] = useState(null);
-  const canFixLink = useCallback((issue) => Boolean(linkFix?.linkTypes.includes(issue.link_type)), [linkFix]);
+  // @format/@scope findings are about the declaration, not the target: /fix refuses them (400).
+  const canFixLink = useCallback(
+    (issue) => Boolean(linkFix?.linkTypes.includes(issue.link_type) && !DECLARATION_REASONS.has(issue.reason)),
+    [linkFix]
+  );
   const closeFixDialog = useCallback(() => setFixIssue(null), []);
+  // The link fix just applied in this file: highlighted in green in the reloaded content.
+  const [lastFix, setLastFix] = useState(null);
+  const scrollToFix = useRef(false);
 
   function onLinkFixed(res) {
     setFixIssue(null);
     setSelectedKey(null);
+    setLastFix(
+      res.changed_range
+        ? {
+            ...res.changed_range,
+            attribute: res.attribute,
+            oldValue: res.old_value,
+            newValue: res.updated_link,
+            status: res.status,
+            userId: res.user_id,
+            updatedAt: res.updated_at,
+          }
+        : null
+    );
+    scrollToFix.current = Boolean(res.changed_range);
     const added = res.recheck.issues_inserted;
     setNotice({
       tone: res.status === "fixed" ? "success" : "warning",
@@ -334,6 +397,7 @@ export default function FileErrorsPage({ moduleKey }) {
   // it in the same request, so the issues the stylesheet fixed are already marked fixed.
   async function applyMicro(element) {
     setNotice(null);
+    setLastFix(null);   // the stylesheet may move the fixed link
     setFixing(element);
     try {
       const run = await module.fixElement({ snapshotId, filePath: data.file_path, element });
@@ -358,7 +422,21 @@ export default function FileErrorsPage({ moduleKey }) {
     [groups, applied, fileId]
   );
 
-  const { visible, byLine } = useMemo(() => buildView(data?.markers || [], active, view), [data, active, view]);
+  // Another file (or snapshot) has nothing to do with the last fix.
+  useEffect(() => setLastFix(null), [snapshotId, fileId]);
+
+  const { visible, byLine: issueSegments } = useMemo(() => buildView(data?.markers || [], active, view), [data, active, view]);
+  // Issue highlights plus the green highlight of the last link fix (same 0-based, end-exclusive ranges).
+  const byLine = useMemo(() => {
+    if (!lastFix || loading) return issueSegments;   // the range is for the rewritten content
+    const merged = new Map(issueSegments);
+    for (let ln = lastFix.start_line; ln <= lastFix.end_line; ln++) {
+      const start = ln === lastFix.start_line ? lastFix.start_column - 1 : 0;
+      const end = ln === lastFix.end_line ? lastFix.end_column - 1 : Infinity;
+      merged.set(ln, [...(merged.get(ln) || []), { start, end, fix: true }].sort((a, b) => a.start - b.start));
+    }
+    return merged;
+  }, [issueSegments, lastFix, loading]);
   const unpositioned = useMemo(
     () => (data?.unpositioned || []).filter((i) => active.has(i[view.field])),
     [data, active, view]
@@ -403,6 +481,19 @@ export default function FileErrorsPage({ moduleKey }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [selectedKey]);
+
+  // After a link fix: once the rewritten content has loaded, scroll the code (not the page,
+  // which scrolls to the notice) to the changed line.
+  useEffect(() => {
+    if (!data || !lastFix || !scrollToFix.current) return;
+    scrollToFix.current = false;
+    requestAnimationFrame(() => {
+      const box = codeRef.current;
+      const row = box?.querySelector(`[data-line="${lastFix.start_line}"]`);
+      if (!row) return;
+      box.scrollTop += row.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 3;
+    });
+  }, [data, lastFix]);
 
   // ?line=N (from the groups page): jump to the marker on that line, or just the line.
   useEffect(() => {
@@ -475,7 +566,14 @@ export default function FileErrorsPage({ moduleKey }) {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="secondary" onClick={() => setReloadToken((t) => t + 1)} disabled={loading}>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setLastFix(null);
+              setReloadToken((t) => t + 1);
+            }}
+            disabled={loading}
+          >
             {loading && <Spinner />}
             Reload
           </Button>
@@ -527,7 +625,10 @@ export default function FileErrorsPage({ moduleKey }) {
                 const n = i + 1;
                 const lineMarker = gutter.get(n);
                 const dot = lineMarker?.tone;
-                const bg = selected && n >= selected.start_line && n <= selected.end_line ? "bg-slate-50" : "bg-white";
+                const fixedLine = lastFix && n >= lastFix.start_line && n <= lastFix.end_line;
+                const bg = selected && n >= selected.start_line && n <= selected.end_line
+                  ? "bg-slate-50"
+                  : fixedLine ? "bg-emerald-50" : "bg-white";
                 return (
                   <Fragment key={n}>
                     <div
@@ -542,12 +643,14 @@ export default function FileErrorsPage({ moduleKey }) {
                         }`}
                       >
                         {dot && <span className={`h-2 w-2 rounded-full ${dot.dot}`} />}
+                        {!dot && fixedLine && n === lastFix.start_line && <span className="text-xs text-emerald-600">✓</span>}
                         {n}
                       </span>
                       <span className="pr-6 whitespace-pre text-slate-800">
                         <LineContent text={text} segments={byLine.get(n)} selectedKey={selectedKey} onSelect={toggleSelect} />
                       </span>
                     </div>
+                    {lastFix && n === lastFix.end_line && <FixAnnotation fix={lastFix} onClose={() => setLastFix(null)} />}
                     {n === selectedEndLine && (
                       <InlineAnnotation
                         marker={selected}

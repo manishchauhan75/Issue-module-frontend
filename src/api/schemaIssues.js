@@ -76,3 +76,15 @@ export function applyMasterXslt({ snapshotId, userId = DEFAULT_USER_ID }) {
     body: { snapshot_id: snapshotId, user_id: userId },
   });
 }
+
+/**
+ * Dismiss every pending warning and info issue of the snapshot (errors stay). They are no
+ * longer listed or counted, stay in the report as "dismissed", and are never reopened.
+ * The response has dismissed, dismissed_by_severity and the snapshot's remaining totals.
+ */
+export function dismissSchemaIssues({ snapshotId, userId = DEFAULT_USER_ID }) {
+  return request(`${BASE}/dismiss`, {
+    method: "POST",
+    body: { snapshot_id: snapshotId, user_id: userId },
+  });
+}

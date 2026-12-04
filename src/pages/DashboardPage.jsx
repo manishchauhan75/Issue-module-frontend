@@ -3,6 +3,7 @@ import { useSnapshot } from "../context/SnapshotContext";
 import { MODULES } from "../modules";
 import { Alert, Button, ButtonLink, Card, ComingSoon, SEVERITY, Spinner, StatusBadge, fmt } from "../components/ui";
 import DownloadLogButton from "../components/DownloadLogButton";
+import DismissButton from "../components/DismissButton";
 
 function StatCard({ value, label, tone = "text-slate-900" }) {
   return (
@@ -110,6 +111,8 @@ function SchemaDetails({ result }) {
 
 function ModuleSection({ module, result, error, snapshotId, running }) {
   const [open, setOpen] = useState(true);
+  // Result of the last dismiss: the totals above already show what is left.
+  const [notice, setNotice] = useState(null);
   return (
     <Card className="p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -125,6 +128,17 @@ function ModuleSection({ module, result, error, snapshotId, running }) {
         </button>
         <div className="flex flex-wrap items-start gap-2">
           {result && <DownloadLogButton module={module} snapshotId={snapshotId} disabled={running} />}
+          {/* Always shown: the server says so when there is nothing to dismiss. */}
+          <DismissButton
+            module={module}
+            snapshotId={snapshotId}
+            disabled={running}
+            onStart={() => setNotice(null)}
+            onDismissed={(res) => {
+              setOpen(true);
+              setNotice({ tone: res.dismissed ? "success" : "info", text: res.message });
+            }}
+          />
           {module.enabled ? (
             <ButtonLink to={module.path}>{module.viewAllLabel} →</ButtonLink>
           ) : (
@@ -138,6 +152,11 @@ function ModuleSection({ module, result, error, snapshotId, running }) {
           {error && (
             <div className="mb-4">
               <Alert>{error}</Alert>
+            </div>
+          )}
+          {notice && (
+            <div className="mb-4">
+              <Alert tone={notice.tone}>{notice.text}</Alert>
             </div>
           )}
           <Stats result={result} />
