@@ -97,6 +97,8 @@ function IssueTable({ issues, lineHref }) {
   // Broken-link findings carry the reference as written and why it failed.
   const isLink = issues.some((i) => i.broken_link !== undefined);
   const hasSeverity = issues.some((i) => i.severity);
+  // Schema issues only; the other modules do not return this field.
+  const hasFix = issues.some((i) => i.recommended_fix);
   return (
     <div className="overflow-x-auto">
       <table className="min-w-full text-sm">
@@ -106,6 +108,7 @@ function IssueTable({ issues, lineHref }) {
             {isLink && <th className="py-2 pr-4 font-medium">Broken link</th>}
             {isLink && <th className="py-2 pr-4 font-medium">Reason</th>}
             <th className="py-2 pr-4 font-medium">Description</th>
+            {hasFix && <th className="py-2 pr-4 font-medium">Recommended fix</th>}
             <th className="py-2 text-right font-medium">Line</th>
           </tr>
         </thead>
@@ -124,6 +127,7 @@ function IssueTable({ issues, lineHref }) {
               )}
               {isLink && <td className="py-2 pr-4 font-mono text-xs whitespace-nowrap text-slate-600">{issue.reason}</td>}
               <td className="py-2 pr-4 text-slate-800">{issue.description}</td>
+              {hasFix && <td className="py-2 pr-4 text-slate-800">{issue.recommended_fix}</td>}
               <td className="py-2 text-right tabular-nums text-slate-500">
                 {!issue.line ? (
                   "—"
@@ -208,20 +212,23 @@ function FileCard({ file, open, onToggle, ...groupProps }) {
   return (
     <Card>
       <div className="flex items-center gap-3 px-5 py-4">
-        <button
-          type="button"
-          onClick={onToggle}
-          className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-left"
-          aria-expanded={open}
-        >
-          <span className={`text-xs text-slate-500 transition-transform ${open ? "" : "-rotate-90"}`}>▼</span>
-          <span className="font-semibold text-slate-900">{file.file_title || file.relative_path}</span>
-          <span className="rounded bg-brand-50 px-1.5 py-0.5 text-xs font-medium text-brand-700">{file.dita_type}</span>
-          <SeverityCounts elements={file.elements} />
-          <span className="w-full truncate pl-6 font-mono text-xs text-slate-500" title={file.file_path}>
+        <div className="flex min-w-0 flex-1 flex-col gap-y-1">
+          <button
+            type="button"
+            onClick={onToggle}
+            className="flex flex-wrap items-center gap-x-3 gap-y-1 text-left"
+            aria-expanded={open}
+          >
+            <span className={`text-xs text-slate-500 transition-transform ${open ? "" : "-rotate-90"}`}>▼</span>
+            <span className="font-semibold text-slate-900">{file.file_title || file.relative_path}</span>
+            <span className="rounded bg-brand-50 px-1.5 py-0.5 text-xs font-medium text-brand-700">{file.dita_type}</span>
+            <SeverityCounts elements={file.elements} />
+          </button>
+          {/* Outside the toggle button so the path can be selected and copied. */}
+          <span className="truncate pl-6 font-mono text-xs text-slate-500 select-text" title={file.file_path}>
             {file.relative_path}
           </span>
-        </button>
+        </div>
         {groupProps.fileHref && (
           <ButtonLink size="sm" to={groupProps.fileHref(file)}>
             View errors →

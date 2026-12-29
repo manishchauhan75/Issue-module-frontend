@@ -139,6 +139,16 @@ function LinkDetail({ issue }) {
   );
 }
 
+/** How to fix the issue (schema issues only). */
+function RecommendedFix({ issue }) {
+  if (!issue.recommended_fix) return null;
+  return (
+    <p className="mt-1 text-sm text-slate-600">
+      <span className="font-semibold text-slate-700">Recommended fix:</span> {issue.recommended_fix}
+    </p>
+  );
+}
+
 /** onFix(issue), when given, adds a "Fix link" button to the issues canFix accepts. */
 function IssueDetails({ issues, canFix, onFix }) {
   return (
@@ -148,6 +158,7 @@ function IssueDetails({ issues, canFix, onFix }) {
           <IssueBadge issue={issue} />
           <div className="min-w-0 flex-1">
             <p className="text-sm text-slate-800">{issue.description}</p>
+            <RecommendedFix issue={issue} />
             <LinkDetail issue={issue} />
           </div>
           {onFix && canFix?.(issue) && (
@@ -729,6 +740,7 @@ export default function FileErrorsPage({ moduleKey }) {
                   <IssueBadge issue={issue} />
                   <div className="min-w-0 flex-1">
                     <p className="text-sm text-slate-800">{issue.description}</p>
+                    <RecommendedFix issue={issue} />
                     <LinkDetail issue={issue} />
                     {(issue.xpath || issue.location) && (
                       <p className="mt-0.5 font-mono text-xs break-all text-slate-500">{issue.xpath || issue.location}</p>
